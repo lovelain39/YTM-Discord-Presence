@@ -5,7 +5,18 @@
   let cachedTrackKey = "";
   let cachedPosition = 0;
   let cachedDuration = 0;
+  let previousClock = null;
   let timer;
+
+  function playerClock() {
+    const label = document.querySelector("ytmusic-player-bar .time-info")?.textContent || "";
+    const pair = label.match(/(\d+(?::\d{2}){1,2})\s*\/\s*(\d+(?::\d{2}){1,2})/);
+    if (!pair) return null;
+    const seconds = value => value.split(":").reduce((n, part) => n * 60 + Number(part), 0);
+    const position = seconds(pair[1]);
+    const duration = seconds(pair[2]);
+    return duration > 0 && position <= duration ? { position, duration } : null;
+  }
 
   function textFrom(selectors) {
     for (const selector of selectors) {
@@ -31,14 +42,18 @@
       "ytmusic-player-bar img.image, ytmusic-player-bar .thumbnail-image"
     );
     const artwork = image?.src || "";
-    const media = document.querySelector("video, audio");
+    const media = document.querySelector("#movie_player video.html5-main-video") || document.querySelector("video, audio");
     const playButton = document.querySelector("ytmusic-player-bar #play-pause-button");
     const label = playButton?.getAttribute("aria-label")?.toLowerCase() || "";
     const playing = media
       ? !media.paused && !media.ended
       : label.includes("pause") || label.includes("пауза") || label.includes("приостановить");
     const trackKey = `${title}\u0000${artist}`;
+    if (!title) return null;
     if (trackKey !== cachedTrackKey) {
+      previousClock = cachedDuration > 0
+        ? { position: cachedPosition, duration: cachedDuration }
+        : null;
       cachedTrackKey = trackKey;
       cachedPosition = 0;
       cachedDuration = 0;
@@ -51,17 +66,20 @@
       ? Math.floor(media.duration)
       : null;
 
-    if (mediaDuration !== null) cachedDuration = mediaDuration;
-    if (mediaPosition !== null && (playing || mediaPosition > 0 || cachedPosition === 0)) {
-      cachedPosition = mediaPosition;
-    }
-
-    // Some YTM player builds briefly report 0/NaN after pausing or replacing
-    // their media element. Keep the last valid paused position and duration.
-    const currentTime = cachedPosition;
+    // The displayed clock is relative to the song even when gapless
+    // playback keeps the underlying media timeline running.
+    const clock = playerClock() || { position: mediaPosition, duration: mediaDuration };
+    if (clock.position === null || clock.duration === null) return null;
+    // The title can change one render before the player clock.
+    if (previousClock && previousClock.position > 2 &&
+        clock.duration === previousClock.duration &&
+        clock.position >= previousClock.position - 1 &&
+        clock.position <= previousClock.position + 1) return null;
+    previousClock = null;
+    cachedDuration = clock.duration;
+    if (playing || clock.position > 0 || cachedPosition === 0) cachedPosition = clock.position;
+    const currentTime = Math.min(cachedPosition, cachedDuration);
     const duration = cachedDuration;
-
-    if (!title) return null;
     return { title, artist, album, artwork, playing, currentTime, duration };
   }
 
