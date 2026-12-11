@@ -39,7 +39,7 @@ pause
 exit /b 1
 
 :install_dependencies
-%PYTHON% -m pip install -r requirements.txt
+%PYTHON% -m pip install --upgrade -r requirements.txt
 if errorlevel 1 (
     echo Could not install dependencies. Check Python and your internet connection.
     pause

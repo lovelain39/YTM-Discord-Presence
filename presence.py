@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -9,7 +10,9 @@ from pathlib import Path
 
 from pypresence import Presence
 from pypresence.types import ActivityType, StatusDisplayType
+from pypresence import baseclient as _pypresence_baseclient
 
+DEFAULT_CLIENT_ID = "1536147344884629594"
 CONFIG_PATH = Path(__file__).with_name("config.json")
 
 
@@ -20,12 +23,50 @@ def _load_client_id():
             return client_id
     except (OSError, ValueError, TypeError):
         pass
-    return ""
+    return DEFAULT_CLIENT_ID
 
 
 CLIENT_ID = _load_client_id()
 PORT = 8765
+RPC_REFRESH_SECONDS = 15
+RPC_RECONNECT_COOLDOWN_SECONDS = 30
 logger = logging.getLogger("ytm_discord_presence")
+
+
+_original_get_ipc_path = _pypresence_baseclient.get_ipc_path
+
+
+def _get_ipc_path_with_windows_fallback(pipe=None):
+    if sys.platform == "win32":
+        # Try the documented pipe names directly. Directory enumeration can
+        # miss Phoenix or additional account pipes on some Windows installs.
+        pipe_number = 0 if pipe is None else pipe
+        return rf"\\?\pipe\discord-ipc-{pipe_number}"
+    return _original_get_ipc_path(pipe)
+
+
+_pypresence_baseclient.get_ipc_path = _get_ipc_path_with_windows_fallback
+
+
+def _connect_discord_rpc():
+    last_error = None
+    pipe_numbers = range(10) if sys.platform == "win32" else (None,)
+    for pipe_number in pipe_numbers:
+        rpc = Presence(CLIENT_ID, pipe=pipe_number)
+        try:
+            rpc.connect()
+            return rpc
+        except Exception as exc:
+            last_error = exc
+            try:
+                rpc.close()
+            except Exception:
+                pass
+
+    raise RuntimeError(
+        "Не найден локальный канал Discord Rich Presence. Открой настольный "
+        "Discord, дождись полной загрузки и перезапусти компаньон. Discord в браузере не подходит."
+    ) from last_error
 
 
 class PresenceService:
@@ -42,6 +83,44 @@ class PresenceService:
         self._last_rpc_start = None
         self._last_paused_position = None
         self._last_rpc_update_at = 0.0
+        self._rpc_retry_after = 0.0
+
+    def update_rpc(self, payload):
+        """Publish an activity, reconnecting once if Discord restarted."""
+        with self.lock:
+            if not self.active:
+                return False
+            now = time.monotonic()
+            if now < self._rpc_retry_after:
+                return False
+            rpc = self.rpc
+            if rpc is None:
+                raise RuntimeError("Discord RPC is not connected")
+            try:
+                rpc.update(**payload)
+                self._rpc_retry_after = 0.0
+                return True
+            except Exception:
+                logger.warning("Discord RPC connection was lost; reconnecting")
+                try:
+                    rpc.close()
+                except Exception:
+                    pass
+
+            replacement = _connect_discord_rpc()
+            try:
+                replacement.update(**payload)
+            except Exception:
+                self._rpc_retry_after = time.monotonic() + RPC_RECONNECT_COOLDOWN_SECONDS
+                logger.exception("Could not reconnect to Discord RPC")
+                try:
+                    replacement.close()
+                except Exception:
+                    pass
+                return False
+            self.rpc = replacement
+            self._rpc_retry_after = 0.0
+            return True
 
     def start(self):
         with self.lock:
@@ -51,9 +130,8 @@ class PresenceService:
                 self.last_error = "Не задан ID приложения Discord"
                 return False
 
-            rpc = Presence(CLIENT_ID)
             try:
-                rpc.connect()
+                rpc = _connect_discord_rpc()
                 server = HTTPServer(("127.0.0.1", PORT), TrackHandler)
                 server.service = self
                 server_thread = threading.Thread(
@@ -82,6 +160,7 @@ class PresenceService:
             self._last_rpc_start = None
             self._last_paused_position = None
             self._last_rpc_update_at = 0.0
+            self._rpc_retry_after = 0.0
             logger.info("Компаньон включён, HTTP-порт %s", PORT)
             return True
 
@@ -180,7 +259,10 @@ class TrackHandler(BaseHTTPRequestHandler):
                             and service._last_rpc_start is not None
                             and abs(start - service._last_rpc_start) >= 2
                         )
-                        should_update = activity_changed or seeked
+                        refresh_due = (
+                            now - service._last_rpc_update_at >= RPC_REFRESH_SECONDS
+                        )
+                        should_update = activity_changed or seeked or refresh_due
                     else:
                         paused_seeked = (
                             service._last_paused_position is not None
@@ -228,7 +310,11 @@ class TrackHandler(BaseHTTPRequestHandler):
                             payload["large_image"] = artwork
                             if album:
                                 payload["large_text"] = album
-                        rpc.update(**payload)
+                        if not service.update_rpc(payload):
+                            self.send_response(204)
+                            self.send_header("Access-Control-Allow-Origin", origin)
+                            self.end_headers()
+                            return
                         service._last_activity_identity = identity
                         service._last_playing = playing
                         service._last_rpc_start = start if playing else None

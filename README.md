@@ -36,7 +36,7 @@ You do not need to create a bot, invite a bot to a server, or copy a bot token o
 
 ### 4. Run the setup file
 
-Double-click `setup.bat` in the extracted project folder. Paste the Application ID when prompted and press Enter. The setup installs the required Python library, saves your ID in a local `config.json`, opens Chrome's extensions page, and opens the extension folder.
+Double-click `setup.bat` in the extracted project folder. Paste the Application ID when prompted and press Enter. The setup installs or updates the required Python library, saves your ID in a local `config.json`, opens Chrome's extensions page, and opens the extension folder.
 
 `config.json` is created on your computer and should not be shared or uploaded to GitHub.
 
@@ -77,6 +77,9 @@ The extension reads the current YouTube Music track title, artist, album, cover 
 
 ## Troubleshooting
 
+- **Discord Phoenix reports that Discord was not found:** use the latest project files. The companion now tries the numbered Windows RPC pipes directly (`discord-ipc-0` through `discord-ipc-9`) as a fallback. Make sure the desktop client is fully open and signed in, then restart `start_tray.vbs`.
+- **Discord Phoenix or the new desktop client does not show the activity:** run `update_dependencies.bat` to update pypresence to 4.5.1 or newer without changing your saved configuration. Then fully exit Discord and the tray companion, reopen Discord, and start `start_tray.vbs`.
+- **The activity stops after Discord restarts:** the tray companion retries the local RPC connection automatically. If it stays offline, toggle the tray icon off and on once.
 - **The setup says Python was not found:** install Python 3.10+ and enable **Add Python to PATH**, then run `setup.bat` again.
 - **Chrome cannot load the extension:** choose the `chrome-extension` subfolder, not the project root. The selected folder must contain `manifest.json`.
 - **Nothing appears in Discord:** make sure the Discord desktop app is running, the Chrome extension is enabled, a track is playing, and the tray companion is running and enabled.
