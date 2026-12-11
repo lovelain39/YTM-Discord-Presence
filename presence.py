@@ -12,7 +12,7 @@ from pypresence import Presence
 from pypresence.types import ActivityType, StatusDisplayType
 from pypresence import baseclient as _pypresence_baseclient
 
-DEFAULT_CLIENT_ID = "1536147344884629594"
+DEFAULT_CLIENT_ID = ""
 CONFIG_PATH = Path(__file__).with_name("config.json")
 
 
