@@ -18,7 +18,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })
   })
     .then((response) => sendResponse({ ok: response.ok }))
-    .catch(() => sendResponse({ ok: false, error: "Компаньон не запущен" }));
+    .catch(() => sendResponse({ ok: false, error: "Could not reach the desktop companion." }));
 
   return true;
 });

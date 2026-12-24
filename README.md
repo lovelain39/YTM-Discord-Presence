@@ -1,98 +1,45 @@
 # YouTube Music Discord Presence
 
-Show the track playing in YouTube Music on your Discord profile. This project has two parts: a Chrome extension that reads the current track and a small Windows tray companion that sends it to the Discord desktop app. It does not record or download audio.
+Show the track, artist, cover art, and playback progress from YouTube Music on your Discord profile. A Chrome extension reads the player, and a Rust companion runs in the Windows system tray. Neither component records audio.
 
-## Before you start
+<img src="panel.png" alt="The tray panel showing a track and the Discord connection status" width="237">
 
-You need:
+## Set up on Windows 10 or 11
 
-- Windows 10 or 11
-- Google Chrome
-- The Discord desktop app, signed in and running
-- Python 3.10 or newer
-- An internet connection for the first setup
+1. Download **YTM-Presence-Windows-x64** from a successful GitHub Actions run. Extract the ZIP to a folder you plan to keep. The prebuilt app runs without Python or Rust.
+2. If you're upgrading, exit the previous companion from the system tray. If you used the Python version, remove its shortcut from `shell:startup`.
+3. Run `setup.bat`. Press Enter to keep your existing settings, or enter your Discord **Application ID**. To get one, open the [Discord Developer Portal](https://discord.com/developers/applications), select **New Application**, and copy **Application ID** from **General Information**. You only need the ID. Keep your bot token and client secret private.
+4. Choose `Y` to start the companion when you sign in to Windows. To disable automatic startup later, press **Win+R**, enter `shell:startup`, and delete the **YTM Presence (Rust)** shortcut.
+5. In Chrome, open `chrome://extensions/`, enable **Developer mode**, click **Load unpacked**, and select the `chrome-extension` folder. If you already loaded this folder, click **Reload** on the extension instead. Refresh your [YouTube Music](https://music.youtube.com/) tab and play a track.
 
-## Install and set it up
+For future launches, run `ytm-presence.exe`. Settings are stored in `%LOCALAPPDATA%\YTM-Presence\config.json`. If an older version stored `config.json` next to the executable, move it to the new location or enter your ID again in `setup.bat`. Keep personal settings out of the repository.
 
-### 1. Download the project from GitHub
+## Tray controls
 
-On the GitHub project page, click **Code → Download ZIP**. Extract the downloaded ZIP to a regular folder, for example `Documents\YTM Discord Presence`. Keep the folder there after setup.
+- **Left-click** the tray icon to see the current track and connection status. When no track is loaded, the panel shows only the Discord controls.
+- Turn off **Show on Discord** to hide your music until you turn it back on or restart the companion.
+- Pausing keeps the track in the panel and removes it from your Discord profile.
+- Click outside the panel, press **Esc**, or use the close button to hide the panel. The companion keeps running. To quit, right-click the tray icon and select **Exit**.
 
-Do not use the Chrome Web Store upload ZIP if one is linked separately. That ZIP contains only the browser extension; the GitHub project ZIP contains the Windows companion too.
+The panel uses [Nunito](https://github.com/googlefonts/nunito) SemiBold and Bold, bundled under the [SIL Open Font License](fonts/LICENSE.txt). Background blur depends on your Windows version and **Settings → Personalization → Colors → Transparency effects**.
 
-### 2. Install Python
+## Connection and privacy
 
-If Python 3.10 or newer is not installed, download it from [python.org](https://www.python.org/downloads/). During installation, enable **Add Python to PATH**.
+The companion listens on `127.0.0.1:8765/track` and keeps the latest update in memory. It checks for Discord every three seconds and reconnects automatically after Discord starts or restarts. If the browser stops sending updates for 15 seconds, the companion clears your Discord activity.
 
-### 3. Create a Discord Application ID
+Cover art loads directly from YouTube or Google image servers and stays in memory. If the extension doesn't supply artwork, the companion tries the video thumbnail from the YouTube Music link. A music note appears while the image loads or if it's unavailable.
 
-Each user needs an Application ID for Discord Rich Presence:
+If the panel stays on **Connecting…**, check your Application ID and sign in to the Discord desktop app. Discord in a browser doesn't support this connection. If the panel says **Connected** but your track is missing, check **Show on Discord** and Discord's activity privacy settings.
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and choose **New Application**.
-2. Give your Discord app any recognizable name. The activity label sent by this program is `Youtube Music`.
-3. Open **General Information** and copy **Application ID**.
+## Build from source
 
-You do not need to create a bot, invite a bot to a server, or copy a bot token or Client Secret. Only use the Application ID.
+Install [stable Rust](https://rustup.rs/) for Windows x64 and Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK. Run these commands in PowerShell from the project root:
 
-### 4. Run the setup file
+```powershell
+cargo test --locked
+cargo build --release --locked
+Copy-Item target\release\ytm-presence.exe . -Force
+.\setup.bat
+```
 
-Double-click `setup.bat` in the extracted project folder. Paste the Application ID when prompted and press Enter. The setup installs or updates the required Python library, saves your ID in a local `config.json`, opens Chrome's extensions page, and opens the extension folder.
-
-`config.json` is created on your computer and should not be shared or uploaded to GitHub.
-
-### 5. Add the extension to Chrome
-
-1. On `chrome://extensions`, turn on **Developer mode**.
-2. Click **Load unpacked**.
-3. Select the `chrome-extension` folder inside the extracted project.
-
-Select the `chrome-extension` folder itself. Do not select the project root. Confirm that **YouTube Music Discord Presence** is enabled.
-
-### 6. Start listening
-
-1. Keep the Discord desktop app open.
-2. Open [YouTube Music](https://music.youtube.com) in Chrome and play a track.
-3. Double-click `start_tray.vbs` in the project folder.
-
-The companion runs without a console window. Its icon appears in the Windows notification area near the clock. If you do not see it, click the `^` arrow to show hidden icons.
-
-## Use the tray icon
-
-- Left-click the icon to turn Discord status on or off.
-- Right-click it to open the menu or exit the companion.
-- Click the Chrome extension toolbar icon while on YouTube Music to request a fresh track update.
-- When playback is paused, the activity card is hidden. It returns when playback resumes.
-
-Run only one companion at a time. Do not start `start_tray.vbs` and `start_presence.bat` together.
-
-## Optional: start with Windows
-
-1. Press `Win + R`, type `shell:startup`, and press Enter.
-2. Create a shortcut in the folder that opens. Set its target to `start_tray.vbs` in the extracted project folder.
-3. Keep the project folder in the same location. If you move it, update the shortcut.
-
-## Privacy and data
-
-The extension reads the current YouTube Music track title, artist, album, cover image URL, playback state, and timing. It sends this information to the companion on the same computer (`127.0.0.1`). The companion sends Rich Presence to the running Discord desktop app. The project does not send track data to a project server and does not capture audio. Discord may show your activity according to your Discord activity privacy settings.
-
-## Troubleshooting
-
-- **Discord Phoenix reports that Discord was not found:** use the latest project files. The companion now tries the numbered Windows RPC pipes directly (`discord-ipc-0` through `discord-ipc-9`) as a fallback. Make sure the desktop client is fully open and signed in, then restart `start_tray.vbs`.
-- **Discord Phoenix or the new desktop client does not show the activity:** run `update_dependencies.bat` to update pypresence to 4.5.1 or newer without changing your saved configuration. Then fully exit Discord and the tray companion, reopen Discord, and start `start_tray.vbs`.
-- **The activity stops after Discord restarts:** the tray companion retries the local RPC connection automatically. If it stays offline, toggle the tray icon off and on once.
-- **The setup says Python was not found:** install Python 3.10+ and enable **Add Python to PATH**, then run `setup.bat` again.
-- **Chrome cannot load the extension:** choose the `chrome-extension` subfolder, not the project root. The selected folder must contain `manifest.json`.
-- **Nothing appears in Discord:** make sure the Discord desktop app is running, the Chrome extension is enabled, a track is playing, and the tray companion is running and enabled.
-- **The tray icon is missing:** click the `^` arrow by the Windows clock to show hidden icons.
-- **The app fails to start:** exit any other running copy from its tray menu, then run `start_tray.vbs` again.
-- **The cover is missing:** Discord may not display the external artwork URL. Track title and artist can still appear.
-
-## Uninstall
-
-Right-click the tray icon and choose **Exit**. Then open `chrome://extensions`, remove **YouTube Music Discord Presence**, and delete the extracted project folder if you no longer need it. You can also remove the Discord application you created in the Developer Portal, if desired.
-
-## License
-
-See [LICENSE](LICENSE).
-
-
+Tests use a separate local HTTP port and a test Windows named pipe. They run without Discord. The Chrome extension uses JavaScript and Manifest V3.

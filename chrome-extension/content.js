@@ -39,9 +39,9 @@
     ]);
     const album = textFrom(["ytmusic-player-bar .album"]);
     const image = document.querySelector(
-      "ytmusic-player-bar img.image, ytmusic-player-bar .thumbnail-image"
+      "ytmusic-player-bar img.image, ytmusic-player-bar img.thumbnail-image, ytmusic-player-bar .thumbnail-image img"
     );
-    const artwork = image?.src || "";
+    const artwork = image?.currentSrc || image?.src || "";
     const media = document.querySelector("#movie_player video.html5-main-video") || document.querySelector("video, audio");
     const playButton = document.querySelector("ytmusic-player-bar #play-pause-button");
     const label = playButton?.getAttribute("aria-label")?.toLowerCase() || "";
@@ -49,7 +49,7 @@
       ? !media.paused && !media.ended
       : label.includes("pause") || label.includes("пауза") || label.includes("приостановить");
     const trackKey = `${title}\u0000${artist}`;
-    if (!title) return null;
+    if (!title || media?.ended) return null;
     if (trackKey !== cachedTrackKey) {
       previousClock = cachedDuration > 0
         ? { position: cachedPosition, duration: cachedDuration }
@@ -83,9 +83,19 @@
     return { title, artist, album, artwork, playing, currentTime, duration };
   }
 
+  function clearTrack() {
+    if (!lastIdentity) return;
+    lastIdentity = "";
+    chrome.runtime.sendMessage({ type: "track-update", track: null });
+  }
+
   function sendTrack(force = false) {
     const track = readTrack();
-    if (!track) return;
+    if (!track) {
+      // Allow the title and player clock to settle during track changes.
+      if (Date.now() - lastSentAt > 1500) clearTrack();
+      return;
+    }
     const identity = JSON.stringify({
       title: track.title,
       artist: track.artist,
@@ -124,6 +134,7 @@
     }
   });
 
+  window.addEventListener("pagehide", clearTrack);
   setInterval(sendTrack, 1000);
   sendTrack();
 })();

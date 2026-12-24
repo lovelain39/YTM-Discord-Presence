@@ -1,8 +1,8 @@
-__pycache__/
-*.py[cod]
+/target/
+/*.exe
 config.json
+.env
+.env.*
+*.pdb
 *.log
 *.zip
-backup-*.zip
-.venv/
-venv/
